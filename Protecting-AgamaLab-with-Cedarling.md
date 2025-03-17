@@ -37,6 +37,7 @@ optimizeDeps: {
 ## Cedarling configuration
 
 We need a cedarling bootstrap configuration
+
 ```
      {
   "CEDARLING_APPLICATION_NAME": "AgamaLab",
@@ -130,9 +131,9 @@ function App() {
 }
 ```
 
-## Create a React hook`
+## Create a React hook
 
-This Reack hook provides authorization functionality using the `Cedarling clien`t, with the ability to enforce authorization checks when enabled through environment variables. The hook manages loading and error states while processing authorization requests, and returns a boolean or AuthorizeResult indicating whether the authorization was successful.
+This Reack hook provides authorization functionality using the `Cedarling client`, with the ability to enforce authorization checks when enabled through environment variables. The hook manages loading and error states while processing authorization requests, and returns a boolean or AuthorizeResult indicating whether the authorization was successful.
 
 ```
 import { useState, useCallback } from 'react'
@@ -173,14 +174,17 @@ export function useCedarling() {
 
 ## Designing high order component that will make protecting UI components easy
 
+### ProtectedSection
+
+This ProtectedSection component is a React wrapper that controls access to UI components based on user authorization. It takes a resource ID and optional action ID, checks if the user has permission to access that resource using Cedar authorization, and either displays the protected content (children) if authorized or shows a fallback component (typically an error message) if access is denied.
+
  ```
 import React from 'react'
 import { useCedarling } from './hooks/useCedarling'
 import { makeUserAuthentication } from '@/frameworks/factories'
-import { decodeJWT, DEFAULT_ACTION } from '@/frameworks/pages/cedar/policy/PolicyUtils'
+import { DEFAULT_ACTION } from '@/frameworks/pages/cedar/policy/PolicyUtils'
 import { Alert, AlertTitle } from '@mui/material'
-import { AuthorizeResult } from '@janssenproject/cedarling_wasm'
-interface ProtectedViewProps {
+interface ProtectedSectionProps {
   actionId?: string
   resourceId: string
   children: React.ReactNode
@@ -188,18 +192,18 @@ interface ProtectedViewProps {
   loadingFallback?: React.ReactNode
 }
 
-export function ProtectedView({
+export function ProtectedSection({
   actionId,
   resourceId,
   children,
   fallback = (
     <Alert severity='error'>
       <AlertTitle>Access Denied</AlertTitle>
-      {`Something went wrong while authorizing your request. Please contact your administrator.`}
+      {`Please contact your administrator.`}
     </Alert>
   ),
   loadingFallback = <div>Loading...</div>,
-}: ProtectedViewProps) {
+}: ProtectedSectionProps) {
   const { authorize, isLoading, error } = useCedarling()
   const userAuthentication = makeUserAuthentication()
   const [isAuthorized, setIsAuthorized] = React.useState(false)
@@ -208,14 +212,12 @@ export function ProtectedView({
     const checkAuthorization = async () => {
       const accessToken = await userAuthentication.getAccessToken()
       const idToken = await userAuthentication.getIdToken()
-      console.log('Decoded accessToken: ', decodeJWT(accessToken as string))
-      console.log('Decoded idToken: ', decodeJWT(idToken as string))
-      console.log('user: ', await userAuthentication.getUser())
+      const userInfo = await userAuthentication.getUserInfoToken()
       const request = {
         tokens: {
           access_token: accessToken,
           id_token: idToken,
-          userinfo_token: idToken,
+          userinfo_token: userInfo,
         },
         action: actionId ? `AgamaLab::Action::"${actionId}"` : DEFAULT_ACTION,
         resource: { type: 'UIComponent', id: resourceId, name: resourceId },
@@ -235,41 +237,75 @@ export function ProtectedView({
   if (!isAuthorized) return <>{fallback}</>
   return <>{children}</>
 }
+
  ```
- 
-##  Defining a cedarling hooks
+### ProtectedButton
+
+This ProtectedButton component is a React wrapper that controls the visibility of its child elements based on user authorization permissions. It checks if the user has the required permissions for a specific action and resource using Cedar authorization, only rendering its children if the user is authorized, otherwise showing nothing or a loading state.
 
 ```
-import { useState, useCallback } from 'react'
-import { cedarlingClient } from '../CedarlingClient'
-import type { AuthorizeResult } from '@janssenproject/cedarling_wasm'
+import React from 'react'
+import { useCedarling } from './hooks/useCedarling'
+import { makeUserAuthentication } from '@/frameworks/factories'
+import { DEFAULT_ACTION } from '@/frameworks/pages/cedar/policy/PolicyUtils'
 
-export function useCedarling() {
-  const [isLoading, setIsLoading] = useState(false)
-  const [error, setError] = useState<Error | null>(null)
-  const authorize = useCallback(async (request: any): Promise<AuthorizeResult | boolean> => {
-    setIsLoading(true)
-    setError(null)
-    try {
-      if (
-        import.meta.env.REACT_APP_ENFORCE_WITH_CEDARLING &&
-        import.meta.env.REACT_APP_ENFORCE_WITH_CEDARLING === 'true'
-      ) {
-        console.log('Enforcing Cedarling authorization')
-        return await cedarlingClient.authorize(request)
+function ProtectedButton({
+    actionId,
+    resourceId,
+    children,
+    loadingFallback = <div>Loading...</div>,
+  }:any) {
+    const { authorize, isLoading, error } = useCedarling()
+    const userAuthentication = makeUserAuthentication()
+    const [isAuthorized, setIsAuthorized] = React.useState(false)
+  
+    React.useEffect(() => {
+      const checkAuthorization = async () => {
+        const accessToken = await userAuthentication.getAccessToken()
+        const idToken = await userAuthentication.getIdToken()
+        const userInfo = await userAuthentication.getUserInfoToken()
+        const request = {
+          tokens: {
+            access_token: accessToken,
+            id_token: idToken,
+            userinfo_token: userInfo,
+          },
+          action: actionId ? `AgamaLab::Action::"${actionId}"` : DEFAULT_ACTION,
+          resource: { type: 'UIComponent', id: resourceId, name: resourceId },
+          context: {},
+        }
+        try {
+          const result = await authorize(request)
+          setIsAuthorized(typeof result === 'boolean' ? result : result.decision)
+        } catch (err) {
+          setIsAuthorized(false)
+        }
       }
-      return true
-    } catch (err) {
-      const error = err instanceof Error ? err : new Error('Authorization failed')
-      setError(error)
-      throw error
-    } finally {
-      setIsLoading(false)
-    }
-  }, [])
-  return { authorize, isLoading, error }
+      checkAuthorization()
+    }, [authorize, actionId, resourceId])
+    if (isLoading) return <>{loadingFallback}</>
+    if (error) return <></>
+    if (!isAuthorized) return <></>
+    return <>{children}</>
 }
 
+export default ProtectedButton
+```
+ 
+
+# Using high order components to protect any desired UI elements
+
+At this stage the remaining work is just to identified the elements that need UI access protection and wrap 
+them with either `ProtectedSection` or `ProtectedButton`.
+
+```
+<ProtectedButton
+   actionId='AGAMALAB::Action::"View"'
+   resourceId='PolicyDesigner'
+    >
+     <Button type='submit' variant={'contained'} title='Save policy code on GitHub'>
+        <Iconify icon={'material-symbols:save'} /> Save
+     </Button>
+</ProtectedButton>
 ```
 
-## 
