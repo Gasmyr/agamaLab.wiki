@@ -1,29 +1,31 @@
 # Introduction
 
-This guide provides a comprehensive walkthrough for integrating the Cedarling(VASM) into AgamaLab for UI elements access protection.
+This guide documents the implementation of UI element access protection in AgamaLab using Cedarling (VASM). 
+The integration provides granular control over UI component visibility based on user authorization policies.
 
-# Steps
+# Implementation steps
 
-## Install cedarling wasm module
+## Install required dependencies
 
   `npm install @janssenproject/cedarling_wasm`
 
-## Configure vite for wasm
+## Configure Vite for webassembly support
 
-Add the below to the `vite.config.ts`
+Add the following configuration to your `vite.config.ts`
 ```
 optimizeDeps: {
     exclude: ['@janssenproject/cedarling_wasm'],
   }
 ```
 
-## Define new environment variable
+## Configure environment variable
 
-  We need to hide the AgamaLAb UI protection behind an environment variable to make it easy to  activate/desactivate it.
+ Define environment variables to toggle UI protection features:
+
   - add `REACT_APP_ENFORCE_WITH_CEDARLING` to `.env.development` with value set to `true`
   - add `REACT_APP_ENFORCE_WITH_CEDARLING` to `.env.production` with value set to `false`
 
-## Create a policy store 
+##  Setup the policy store 
 
   We need a policy store (eg. `AgamaLabStore`) to store the UI protection policies
   This is temporary policy store [link](https://raw.githubusercontent.com/Gasmyr/PolicyRepo/refs/heads/agama-lab-policy-designer/4c996315c8165b5f79a960bb62769c39a054ce7b8550.json).
@@ -34,9 +36,9 @@ optimizeDeps: {
  ![image](https://github.com/user-attachments/assets/ac35a575-b5d4-4d8e-a5c6-90004376f2ea)
 
 
-## Cedarling configuration
+## Configure Cedarling Bootstrap
 
-We need a cedarling bootstrap configuration
+Create a configuration object with the following parameters:
 
 ```
      {
@@ -52,7 +54,7 @@ We need a cedarling bootstrap configuration
 
 `CEDARLING_POLICY_STORE_URI` is the URI of the store containing the policies.
 
-## Create a `CedarlingClient` class
+## Create a `CedarlingClient` Class
 
 This class implements a singleton pattern for managing Cedar authorization using WebAssembly (WASM), providing a centralized way to initialize the Cedar policy engine and perform authorization checks. It wraps the `@janssenproject/cedarling_wasm` module to handle policy evaluation through a single, reusable instance that can be accessed throughout the application.
 
