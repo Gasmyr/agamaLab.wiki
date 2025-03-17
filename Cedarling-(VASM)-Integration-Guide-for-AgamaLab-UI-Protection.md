@@ -1,4 +1,4 @@
-# Introduction
+# Overview
 
 This guide documents the implementation of UI element access protection in AgamaLab using Cedarling (VASM). 
 The integration provides granular control over UI component visibility based on user authorization policies.
